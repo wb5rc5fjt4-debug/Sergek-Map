@@ -188,6 +188,9 @@ function parseTasks(text){
   return bestScore>=0.45?best:null;
  }
  for(const block of lines){
+  // Тапсырма ретінде тек ОВН/LU/П нүктесі көрсетілген жолдар қабылданады.
+  // Чаттағы аттар, қызметкерлердің логиндері және тақырып жолдары тапсырмаға айналмайды.
+  if(!/\b(?:ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*\d+\b/i.test(block)) continue;
   const found=block.match(coordRe);let title=found?block.replace(found[0],' ').trim():block.trim();
   if(!title)title=block.trim();
   const matched=resolvePoint(title);
