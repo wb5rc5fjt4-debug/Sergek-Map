@@ -180,7 +180,7 @@ function parseTasks(text){
  const out=[];
  const norm=v=>String(v||'').toLocaleLowerCase('kk-KZ').replace(/[ё]/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
  function resolvePoint(textLine){
-  const m=textLine.match(/\b(ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*(\d+)\b/i);
+  const m=textLine.match(/(?:^|[^\p{L}\p{N}])(ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*(\d+)(?!\d)/iu);
   if(m){const cat=/^(ОВН|ОБН)$/i.test(m[1])?'ОВН':/^П$/i.test(m[1])?'П':'LU';const num=Number(m[2]);return allPoints.find(p=>p.category===cat&&Number(p.number)===num)||null;}
   const q=norm(textLine);if(!q)return null;
   let best=null,bestScore=0;
@@ -190,13 +190,13 @@ function parseTasks(text){
  for(const block of lines){
   // Тапсырма ретінде тек ОВН/LU/П нүктесі көрсетілген жолдар қабылданады.
   // Чаттағы аттар, қызметкерлердің логиндері және тақырып жолдары тапсырмаға айналмайды.
-  if(!/\b(?:ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*\d+\b/i.test(block)) continue;
+  if(!/(?:^|[^\p{L}\p{N}])(?:ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*\d+(?!\d)/iu.test(block)) continue;
   const found=block.match(coordRe);let title=found?block.replace(found[0],' ').trim():block.trim();
   if(!title)title=block.trim();
   const matched=resolvePoint(title);
   let id='',name=title,lat=null,lng=null,details=[];
   if(matched){id=`${matched.category} ${matched.number}`;name=matched.address||matched.name;lat=matched.latitude??null;lng=matched.longitude??null;}
-  else {const m=title.match(/\b(ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*(\d+)\b/i);if(m){const cat=/^(ОВН|ОБН)$/i.test(m[1])?'ОВН':/^П$/i.test(m[1])?'П':'LU';id=cat+' '+m[2];name=(title.slice(0,m.index)+title.slice(m.index+m[0].length)).replace(/^[\s,;:–—-]+/,'').trim()||title;}}
+  else {const m=title.match(/(?:^|[^\p{L}\p{N}])(ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*(\d+)(?!\d)/iu);if(m){const cat=/^(ОВН|ОБН)$/i.test(m[1])?'ОВН':/^П$/i.test(m[1])?'П':'LU';id=cat+' '+m[2];name=(title.slice(0,m.index)+title.slice(m.index+m[0].length)).replace(/^[\s,;:–—-]+/,'').trim()||title;}}
   if(found){const a=Number(found[1].replace(',','.')),b=Number(found[2].replace(',','.'));if(a>=-90&&a<=90&&b>=-180&&b<=180){lat=a;lng=b;}}
   if(lat==null||lng==null){if(!matched){details.push('Координата базадан табылмады — картада маркер көрсетілмейді.');}}
   out.push({id,name,lat,lng,details});
