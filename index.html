@@ -90,42 +90,54 @@ handle.addEventListener('click',()=>setState(state==='expanded'?'half':'expanded
 let startY=null;handle.addEventListener('touchstart',e=>startY=e.touches[0].clientY,{passive:true});handle.addEventListener('touchend',e=>{if(startY===null)return;let d=e.changedTouches[0].clientY-startY;if(d < -35)setState('expanded');else if(d>35)setState('collapsed');startY=null},{passive:true});
 document.getElementById('sheetState').onclick=()=>setState(state==='expanded'?'half':'expanded');
 function parseTasks(text){
- // Handles pasted task blocks with headers such as "П-58", "ЛУ 75 ...", "ЛУ-180".
- const raw=String(text||'').replace(/\r/g,'').replace(/[\u00a0\u2007\u202f]/g,' ');
- const lines=raw.split('\n').map(x=>x.trim()).filter(Boolean);
- const header=/^(П|ЛУ|LU)\s*[-–—]?\s*\d+\b/i;
- const coordRe=/(-?\d{2}[.,]\d{3,})\s*(?:,|;|\s)\s*(-?\d{2}[.,]\d{3,})/;
- const out=[]; let cur=null;
- function finish(){
-   if(cur && Number.isFinite(cur.lat) && Number.isFinite(cur.lng) && cur.lat>=-90 && cur.lat<=90 && cur.lng>=-180 && cur.lng<=180){
-     cur.name=cur.name.trim() || cur.id;
-     out.push(cur);
+ // Универсальный парсер: тип/санатқа тәуелсіз, координатасы бар әр тапсырманы алады.
+ const raw=String(text||'').replace(/\r/g,'').replace(/[\u00a0\u2007\u202f]/g,' ').trim();
+ if(!raw) return [];
+ const coordRe=/-?\d{1,2}[.,]\d{4,}\s*(?:°)?\s*(?:,|;|\s)\s*-?\d{1,3}[.,]\d{4,}\s*(?:°)?/g;
+ const valid=(lat,lng)=>Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180;
+ const cleanCoord=x=>parseFloat(x.replace(/°/g,'').replace(',','.'));
+ // Әр бос жол жеке тапсырма деп есептеледі. Егер бос жол жоқ болса,
+ // координата табылған сайын келесі тапсырманы бөлуге болады.
+ let blocks=raw.split(/\n\s*\n+/).map(x=>x.trim()).filter(Boolean);
+ if(blocks.length===1){
+   const lines=raw.split('\n').map(x=>x.trim()).filter(Boolean), grouped=[];
+   let cur=[];
+   for(const line of lines){
+     const hasCoord=coordRe.test(line); coordRe.lastIndex=0;
+     const startsLabel=/^(?:ОВН|ОБН|ЛУ|LU|П)\s*[-№#]?\s*\d+/i.test(line);
+     if(startsLabel && cur.length){grouped.push(cur.join('\n'));cur=[];}
+     if(hasCoord && cur.some(x=>{coordRe.lastIndex=0;const z=coordRe.test(x);coordRe.lastIndex=0;return z;})){
+       grouped.push(cur.join('\n'));cur=[];
+     }
+     cur.push(line);
    }
+   if(cur.length)grouped.push(cur.join('\n'));
+   blocks=grouped;
  }
- for(const line of lines){
-   if(header.test(line)){
-     finish();
-     const m=line.match(/^(П|ЛУ|LU)\s*[-–—]?\s*\d+/i);
-     cur={id:m?m[0].replace(/\s+/g,' ').toUpperCase():line,name:line.slice(m?m[0].length:0).trim(),lat:null,lng:null,details:[]};
-     continue;
-   }
-   if(!cur) continue;
-   const cm=line.match(coordRe);
-   if(cm){
-     cur.lat=parseFloat(cm[1].replace(',','.'));
-     cur.lng=parseFloat(cm[2].replace(',','.'));
-     const rest=line.replace(cm[0],'').trim(); if(rest)cur.details.push(rest);
-     continue;
-   }
-   // Skip an isolated coordinate continuation or keep device/IP and work instructions as details.
-   if(cur.lat===null && !/^\d{1,3}(?:\.\d{1,3}){3}\b/.test(line)){
-     cur.name+=(cur.name?' ':'')+line;
-   }else{
-     cur.details.push(line);
-   }
+ const out=[];
+ for(const block of blocks){
+   const matches=[...block.matchAll(coordRe)];
+   if(!matches.length) continue;
+   // Көп координата бір блокта болса, әр координатаны бөлек нүкте қыламыз.
+   const lines=block.split('\n').map(x=>x.trim()).filter(Boolean);
+   matches.forEach((match,idx)=>{
+     const pair=match[0].match(/(-?\d{1,2}[.,]\d{4,})\s*(?:°)?\s*(?:,|;|\s)\s*(-?\d{1,3}[.,]\d{4,})/);
+     if(!pair) return;
+     const lat=cleanCoord(pair[1]),lng=cleanCoord(pair[2]);
+     if(!valid(lat,lng)) return;
+     let before=block.slice(0,match.index).trim();
+     let after=block.slice(match.index+match[0].length).trim();
+     // Координата алдындағы мәтін — тапсырма атауы; артындағысы — қосымша мәлімет.
+     let name=before.replace(/\s+/g,' ').trim();
+     let details=after.split('\n').map(x=>x.trim()).filter(Boolean);
+     if(!name && lines.length) name=lines[0].replace(match[0],'').trim();
+     if(!name) name='Тапсырма '+(out.length+1);
+     const label=name.match(/^(ОВН|ОБН|ЛУ|LU|П)\s*[-№#]?\s*(\d+)/i);
+     const id=label ? (label[1].toUpperCase().replace('ОБН','ОВН')+' '+label[2]) :
+       ((name.match(/(?:№|#)\s*(\d+)|\b(\d{1,5})\b/)||[]).slice(1).find(Boolean) || '№'+(out.length+1));
+     out.push({id,name,lat,lng,details});
+   });
  }
- finish();
- // Deduplicate identical task IDs + coordinates if text was accidentally pasted twice.
  const seen=new Set();
  return out.filter(t=>{const k=t.id+'|'+t.lat+'|'+t.lng;if(seen.has(k))return false;seen.add(k);return true;});
 }
