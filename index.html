@@ -103,7 +103,7 @@ textarea{width:100%;height:110px;resize:vertical;background:#081321;color:#eaf2f
 <div class="topbar compactbar">
   <div class="brandrow"><button class="menubtn" id="cats" aria-label="Мәзір">☰</button><div class="brandcopy"><b>SERGEK MAP</b><small>SHYMKENT · Әр нүкте бақылауда</small></div><span class="pointpill" id="totalPill">909 нүкте</span></div>
   <input id="pointSearch" class="pointsearch" placeholder="Нөмірі немесе көше атауын іздеу · Enter" autocomplete="off">
-  <div class="filterrow"><label><input type="checkbox" id="showOvn" checked><i style="background:#20a96b"></i> ОВН</label><label><input type="checkbox" id="showLu" checked><i style="background:#818b9b"></i> LU</label><label><input type="checkbox" id="showP" checked><i style="background:#2689ed"></i> П</label></div>
+  <div class="filterrow"><label><input type="checkbox" id="showOvn"><i style="background:#20a96b"></i> ОВН</label><label><input type="checkbox" id="showLu"><i style="background:#818b9b"></i> LU</label><label><input type="checkbox" id="showP"><i style="background:#2689ed"></i> П</label></div>
   <button class="gpsmini" id="locate">◎ Менің орным</button>
 </div>
 <div id="categoryModal">
@@ -139,9 +139,9 @@ function staticPopup(p,label){
  const lat=Number(p.latitude),lng=Number(p.longitude);
  return `<div style="min-width:220px;max-width:280px"><b style="font-size:15px">${esc(p.name||p.category+' '+label)}</b><br><span>${esc(p.address||'')}</span><div style="font-size:12px;color:#b8c9dc;margin-top:6px">${lat.toFixed(6)}, ${lng.toFixed(6)}${p.ptz?'<br>'+esc(p.ptz):''}</div><div style="display:flex;gap:7px;margin-top:10px"><button onclick="window.sergekNavigate(${lat},${lng})" style="flex:1;border:0;border-radius:9px;padding:10px 6px;background:#347fc0;color:white;font-weight:800">Навигация</button><button onclick="window.sergek2gis(${lat},${lng})" style="flex:1;border:0;border-radius:9px;padding:10px 6px;background:#254a39;color:white;font-weight:800">2GIS-пен бару</button></div></div>`;
 }
-function addStaticPoints(points,kind,target){points.filter(p=>p.latitude!=null&&p.longitude!=null).forEach(p=>{const label=p.number??p.name??'';const marker=L.marker([p.latitude,p.longitude],{icon:ico(label,kind)}).bindPopup(staticPopup(p,label)).addTo(map);target.push(marker);});}
+function addStaticPoints(points,kind,target){points.filter(p=>p.latitude!=null&&p.longitude!=null).forEach(p=>{const label=p.number??p.name??'';const marker=L.marker([p.latitude,p.longitude],{icon:ico(label,kind)}).bindPopup(staticPopup(p,label));target.push(marker);});}
 addStaticPoints(OVN,'ovn',ovnLayers);addStaticPoints(LU_POINTS,'lu',luLayers);addStaticPoints(P_POINTS,'p',pLayers);
-const allStatic=[...ovnLayers,...luLayers,...pLayers];if(allStatic.length){map.fitBounds(L.featureGroup(allStatic).getBounds().pad(0.06));}
+// Санаттар әдепкіде өшірулі: қолданушы өзі қалағанын қосады. Түстері маркер CSS-інде сақталған.
 document.getElementById('totalPill').textContent=(OVN.length+LU_POINTS.length+P_POINTS.length)+' нүкте';
 document.getElementById('cats').onclick=()=>{drawerKind='ALL';document.querySelectorAll('.drawerTabs button').forEach(x=>x.classList.remove('active'));document.getElementById('drawerSearch').value='';document.getElementById('categoryModal').style.display='block';renderDrawer()};
 document.getElementById('closeCats').onclick=()=>document.getElementById('categoryModal').style.display='none';
