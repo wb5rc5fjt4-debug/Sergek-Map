@@ -30,7 +30,7 @@ textarea{width:100%;height:110px;resize:vertical;background:#081321;color:#eaf2f
 .taskbody{flex:1;min-width:0}.taskbody b{font-size:13px}.taskbody p{font-size:12px;color:#c5d3e1;margin:4px 0}.taskmeta{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 .taskactions{display:flex;gap:6px;margin-top:7px}.taskactions button{border:1px solid #365675;border-radius:9px;background:#1d344b;color:white;padding:7px 10px;font-size:11px;font-weight:800}
 #routebar{display:none;position:absolute;z-index:1100;top:74px;left:10px;right:10px;background:#12243aF2;border:1px solid #3b6284;border-radius:14px;padding:11px;font-size:12px}
-.marker{width:31px;height:31px;border-radius:50%;display:grid;place-items:center;border:2px solid white;font-size:10px;font-weight:900;color:#07121c;box-shadow:0 2px 8px #0008}.marker.task{background:var(--orange)}.marker.ovn{background:var(--green)}.marker.lu{background:#111827;color:#fff}.marker.p{background:#4389ed;color:#fff}
+.marker{width:31px;height:31px;border-radius:50%;display:grid;place-items:center;border:2px solid white;font-size:10px;font-weight:900;color:#07121c;box-shadow:0 2px 8px #0008}.marker.task{background:var(--orange);width:auto;min-width:42px;max-width:86px;height:27px;padding:0 7px;border-radius:9px;font-size:9px;white-space:nowrap}.marker.ovn{background:var(--green)}.marker.lu{background:#111827;color:#fff}.marker.p{background:#4389ed;color:#fff}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#17263a;color:#f5f8ff}.leaflet-popup-content{line-height:1.4}
 
 /* Compact SERGEK dashboard */
@@ -173,26 +173,31 @@ let startY=null;handle.addEventListener('touchstart',e=>startY=e.touches[0].clie
 document.getElementById('sheetState').onclick=()=>setState(state==='expanded'?'half':'expanded');
 function parseTasks(text){
  const raw=String(text||'').replace(/\r/g,'').replace(/[\u00a0\u2007\u202f]/g,' ');
- const lines=raw.split('\n').map(s=>s.trim()).filter(Boolean);
+ const blocks=raw.split(/\n\s*\n+/).map(x=>x.trim()).filter(Boolean);
+ const lines=blocks.length>1?blocks:raw.split('\n').map(x=>x.trim()).filter(Boolean);
  const coordRe=/(-?\d{1,2}[.,]\d{4,})\s*(?:,|;|\s)\s*(-?\d{1,3}[.,]\d{4,})/;
- const out=[];let pending=[];
- function makeTask(textLine,lat,lng){
-  let s=textLine.trim();let id='Тапсырма '+(out.length+1),name=s;
-  const m=s.match(/\b(ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*(\d+)\b/i);
-  if(m){id=m[1].toUpperCase()+' '+m[2];name=(s.slice(0,m.index)+s.slice(m.index+m[0].length)).replace(/^[\s,;:–—-]+/,'').trim()||s;}
-  return {id,name:name||s,lat:Number(lat.replace(',','.')),lng:Number(lng.replace(',','.')),details:[]};
+ const allPoints=[...OVN,...LU_POINTS,...P_POINTS];
+ const out=[];
+ const norm=v=>String(v||'').toLocaleLowerCase('kk-KZ').replace(/[ё]/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ function resolvePoint(textLine){
+  const m=textLine.match(/\b(ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*(\d+)\b/i);
+  if(m){const cat=/^(ОВН|ОБН)$/i.test(m[1])?'ОВН':/^П$/i.test(m[1])?'П':'LU';const num=Number(m[2]);return allPoints.find(p=>p.category===cat&&Number(p.number)===num)||null;}
+  const q=norm(textLine);if(!q)return null;
+  let best=null,bestScore=0;
+  for(const p of allPoints){const hay=norm([p.name,p.address,`${p.category} ${p.number}`].join(' '));if(hay===q)return p;if(hay.includes(q)&&q.length>=4){const score=q.length/hay.length;if(score>bestScore){best=p;bestScore=score;}}else if(q.includes(hay)&&hay.length>=5){const score=hay.length/q.length;if(score>bestScore){best=p;bestScore=score;}}}
+  return bestScore>=0.45?best:null;
  }
- for(const line of lines){
-  const matches=[...line.matchAll(new RegExp(coordRe.source,'g'))];
-  if(matches.length){
-   let prefix=line.slice(0,matches[0].index).trim();
-   if(pending.length)prefix=[...pending,prefix].filter(Boolean).join(' ');
-   pending=[];
-   const m=matches[0];const t=makeTask(prefix||line.replace(m[0],''),m[1],m[2]);
-   if(t.lat>=-90&&t.lat<=90&&t.lng>=-180&&t.lng<=180)out.push(t);
-  }else{pending.push(line);}
+ for(const block of lines){
+  const found=block.match(coordRe);let title=found?block.replace(found[0],' ').trim():block.trim();
+  if(!title)title=block.trim();
+  const matched=resolvePoint(title);
+  let id='',name=title,lat=null,lng=null,details=[];
+  if(matched){id=`${matched.category} ${matched.number}`;name=matched.address||matched.name;lat=matched.latitude??null;lng=matched.longitude??null;}
+  else {const m=title.match(/\b(ОВН|ОБН|ЛУ|LU|П)\s*[-№]?\s*(\d+)\b/i);if(m){const cat=/^(ОВН|ОБН)$/i.test(m[1])?'ОВН':/^П$/i.test(m[1])?'П':'LU';id=cat+' '+m[2];name=(title.slice(0,m.index)+title.slice(m.index+m[0].length)).replace(/^[\s,;:–—-]+/,'').trim()||title;}}
+  if(found){const a=Number(found[1].replace(',','.')),b=Number(found[2].replace(',','.'));if(a>=-90&&a<=90&&b>=-180&&b<=180){lat=a;lng=b;}}
+  if(lat==null||lng==null){if(!matched){details.push('Координата базадан табылмады — картада маркер көрсетілмейді.');}}
+  out.push({id,name,lat,lng,details});
  }
- // If a block uses a heading line followed by a coordinate-only line, the accumulated text is used as its title.
  return out;
 }
 function open2gis(lat,lng){
@@ -231,19 +236,20 @@ function drawTasks(ts,save=true){
  const list=document.getElementById('taskList');list.innerHTML='';
  ts.forEach((t,i)=>{
   const key=taskKey(t),done=completedTasks.has(key);
-  if(!done){
+  if(!done && t.lat != null && t.lng != null && Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lng))){
    const popupHtml=`<div style="min-width:230px"><b style="font-size:15px">${esc(t.id)}</b><br>${esc(t.name)}<div style="font-size:12px;color:#b8c9dc;margin-top:6px">${t.lat}, ${t.lng}<br>${(t.details||[]).map(esc).join('<br>')}</div><div style="display:flex;gap:8px;margin-top:12px"><button onclick="window.sergekNavigate(${t.lat},${t.lng})" style="flex:1;border:0;border-radius:9px;padding:10px 7px;background:#347fc0;color:white;font-weight:800">Навигация</button><button onclick="window.sergek2gis(${t.lat},${t.lng})" style="flex:1;border:0;border-radius:9px;padding:10px 7px;background:#254a39;color:white;font-weight:800">2GIS</button></div></div>`;
-   const marker=L.marker([t.lat,t.lng],{icon:ico(i+1,'task')}).addTo(map).bindPopup(popupHtml);taskLayers[i]=marker;
+   const marker=L.marker([t.lat,t.lng],{icon:L.divIcon({className:'',html:`<div class="marker task">${esc(t.id||t.name.slice(0,12))}</div>`,iconSize:[58,31],iconAnchor:[29,15]})}).addTo(map).bindPopup(popupHtml);taskLayers[i]=marker;
   }else{taskLayers[i]=null;}
   const el=document.createElement('div');el.className='taskitem'+(done?' completed':'');
-  el.innerHTML=`<div class="taskbadge">${i+1}</div><div class="taskbody"><b>${esc(t.id)} · ${esc(t.name)}</b><p>${esc((t.details||[]).join(' · '))}</p><div class="taskmeta">${Number(t.lat).toFixed(5)}, ${Number(t.lng).toFixed(5)}</div><div class="taskstatus">${done?'✓ Орындалды':'○ Орындалмаған'}</div><div class="taskactions"><button data-map="${i}">Картадан көру</button><button class="donebtn" data-done="${i}">${done?'Қайтару':'Орындалды'}</button><button data-delete="${i}">Өшіру</button></div></div>`;
+  const hasCoords=t.lat != null && t.lng != null && Number.isFinite(Number(t.lat)) && Number.isFinite(Number(t.lng));
+  el.innerHTML=`<div class="taskbadge">${esc(t.id||'•')}</div><div class="taskbody"><b>${esc([t.id,t.name].filter(Boolean).join(' · ')||'Тапсырма')}</b><p>${esc((t.details||[]).join(' · '))}</p><div class="taskmeta">${hasCoords?Number(t.lat).toFixed(5)+', '+Number(t.lng).toFixed(5):'Координата міндетті емес — база бойынша табылды'}</div><div class="taskstatus">${done?'✓ Орындалды':'○ Орындалмаған'}</div><div class="taskactions"><button data-map="${i}">Картадан көру</button><button class="donebtn" data-done="${i}">${done?'Қайтару':'Орындалды'}</button><button data-delete="${i}">Өшіру</button></div></div>`;
   list.appendChild(el);
  });
  list.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   const i=Number(b.dataset.map??b.dataset.done??b.dataset.delete);
   if(!Number.isInteger(i)||!currentTasks[i])return;
-  if(b.dataset.map!==undefined){map.setView([currentTasks[i].lat,currentTasks[i].lng],17);taskLayers[i]?.openPopup();if(!taskLayers[i])alert('Бұл тапсырма орындалған. Қайтару батырмасын бассаңыз, картада қайта пайда болады.');}
+  if(b.dataset.map!==undefined){const t=currentTasks[i];if(t.lat!=null&&t.lng!=null&&Number.isFinite(Number(t.lat))&&Number.isFinite(Number(t.lng))){map.setView([t.lat,t.lng],17);taskLayers[i]?.openPopup();}else alert('Бұл нүкте база бойынша табылды, бірақ координатасы базада жоқ.');}
   else if(b.dataset.done!==undefined){const key=taskKey(currentTasks[i]);completedTasks.has(key)?completedTasks.delete(key):completedTasks.add(key);drawTasks(currentTasks);}
   else if(b.dataset.delete!==undefined){const next=currentTasks.filter((_,x)=>x!==i);completedTasks.delete(taskKey(currentTasks[i]));drawTasks(next);}
  };
@@ -258,7 +264,7 @@ document.getElementById('plot').onclick=()=>{
  const raw=document.getElementById('taskInput').value,ts=parseTasks(raw);
  completedTasks=new Set([...completedTasks].filter(k=>ts.some(t=>taskKey(t)===k)));
  drawTasks(ts);setState('half');
- if(!ts.length)alert('Координатасы бар тапсырма табылмады. Мекенжай мен координатаны (42.12345, 69.12345) бірге енгізіңіз.');
+ if(!ts.length)alert('Тапсырма танылмады. ОВН/LU/П нөмірін немесе атауын енгізіңіз.');
 };
 document.getElementById('clear').onclick=()=>{
  document.getElementById('taskInput').value='';completedTasks.clear();drawTasks([]);
