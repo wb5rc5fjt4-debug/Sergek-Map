@@ -162,6 +162,9 @@ function toggleLayer(arr,on){arr.forEach(m=>on?m.addTo(map):map.removeLayer(m));
 document.getElementById('showOvn').onchange=e=>toggleLayer(ovnLayers,e.target.checked);
 document.getElementById('showLu').onchange=e=>toggleLayer(luLayers,e.target.checked);
 document.getElementById('showP').onchange=e=>toggleLayer(pLayers,e.target.checked);
+let myLocationMarker=null,myLocationAccuracy=null;
+function showMyLocation(pos){const lat=pos.coords.latitude,lng=pos.coords.longitude,acc=pos.coords.accuracy||0; if(myLocationMarker)map.removeLayer(myLocationMarker);if(myLocationAccuracy)map.removeLayer(myLocationAccuracy);myLocationAccuracy=L.circle([lat,lng],{radius:acc,color:'#2689ed',weight:1,fillColor:'#2689ed',fillOpacity:.10}).addTo(map);myLocationMarker=L.circleMarker([lat,lng],{radius:8,color:'#fff',weight:3,fillColor:'#1687ff',fillOpacity:1}).addTo(map).bindPopup('Сіздің қазіргі орныңыз');map.setView([lat,lng],17);myLocationMarker.openPopup();}
+document.getElementById('locate').addEventListener('click',()=>{const b=document.getElementById('locate');if(!navigator.geolocation){alert('Бұл браузер GPS қолдамайды.');return;}b.textContent='◎ Орныңыз анықталуда…';navigator.geolocation.getCurrentPosition(pos=>{showMyLocation(pos);b.textContent='◎ Менің орным';},err=>{b.textContent='◎ Менің орным';const msg=err.code===1?'Геолокацияға рұқсат берілмеген. iPhone Settings → Privacy & Security → Location Services → Safari Websites рұқсатын қосыңыз.':err.code===2?'Орналасқан жер анықталмады. GPS пен интернетті тексеріңіз.':'GPS сұрауының уақыты бітті. Ашық жерде қайта көріңіз.';alert(msg);},{enableHighAccuracy:true,timeout:20000,maximumAge:0});});
 const sheet=document.getElementById('sheet'),handle=document.getElementById('handle'),content=document.getElementById('sheetcontent');
 let state='half';
 function setState(s){state=s;sheet.classList.toggle('expanded',s==='expanded');sheet.classList.toggle('collapsed',s==='collapsed');document.getElementById('sheetState').textContent=s==='expanded'?'Жабу ⌄':s==='collapsed'?'Ашу ⌃':'Ашып-жабу ⌃'}
@@ -224,12 +227,14 @@ function saveTaskState(){
  try{localStorage.setItem(TASK_STORE_KEY,JSON.stringify({tasks:currentTasks,completed:[...completedTasks]}));}catch(e){console.warn('Тапсырмалар сақталмады',e);}
 }
 function drawTasks(ts,save=true){
- currentTasks=ts.slice();taskLayers.forEach(m=>map.removeLayer(m));taskLayers=[];
+ currentTasks=ts.slice();taskLayers.forEach(m=>{if(m)map.removeLayer(m)});taskLayers=[];
  const list=document.getElementById('taskList');list.innerHTML='';
  ts.forEach((t,i)=>{
   const key=taskKey(t),done=completedTasks.has(key);
-  const popupHtml=`<div style="min-width:230px"><b style="font-size:15px">${esc(t.id)}</b><br>${esc(t.name)}<div style="font-size:12px;color:#b8c9dc;margin-top:6px">${t.lat}, ${t.lng}<br>${(t.details||[]).map(esc).join('<br>')}</div><div style="display:flex;gap:8px;margin-top:12px"><a href="https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}" target="_blank" rel="noopener" style="display:block;flex:1;text-align:center;text-decoration:none;border-radius:9px;padding:10px 7px;background:#347fc0;color:white;font-weight:800">Навигация</a><a href="https://2gis.kz/shymkent/routeSearch/rsType/car/to/${t.lng},${t.lat}/go" target="_blank" rel="noopener" style="display:block;flex:1;text-align:center;text-decoration:none;border-radius:9px;padding:10px 7px;background:#254a39;color:white;font-weight:800">2GIS</a></div></div>`;
-  const marker=L.marker([t.lat,t.lng],{icon:ico(i+1,'task')}).addTo(map).bindPopup(popupHtml);taskLayers.push(marker);
+  if(!done){
+   const popupHtml=`<div style="min-width:230px"><b style="font-size:15px">${esc(t.id)}</b><br>${esc(t.name)}<div style="font-size:12px;color:#b8c9dc;margin-top:6px">${t.lat}, ${t.lng}<br>${(t.details||[]).map(esc).join('<br>')}</div><div style="display:flex;gap:8px;margin-top:12px"><button onclick="window.sergekNavigate(${t.lat},${t.lng})" style="flex:1;border:0;border-radius:9px;padding:10px 7px;background:#347fc0;color:white;font-weight:800">Навигация</button><button onclick="window.sergek2gis(${t.lat},${t.lng})" style="flex:1;border:0;border-radius:9px;padding:10px 7px;background:#254a39;color:white;font-weight:800">2GIS</button></div></div>`;
+   const marker=L.marker([t.lat,t.lng],{icon:ico(i+1,'task')}).addTo(map).bindPopup(popupHtml);taskLayers[i]=marker;
+  }else{taskLayers[i]=null;}
   const el=document.createElement('div');el.className='taskitem'+(done?' completed':'');
   el.innerHTML=`<div class="taskbadge">${i+1}</div><div class="taskbody"><b>${esc(t.id)} · ${esc(t.name)}</b><p>${esc((t.details||[]).join(' · '))}</p><div class="taskmeta">${Number(t.lat).toFixed(5)}, ${Number(t.lng).toFixed(5)}</div><div class="taskstatus">${done?'✓ Орындалды':'○ Орындалмаған'}</div><div class="taskactions"><button data-map="${i}">Картадан көру</button><button class="donebtn" data-done="${i}">${done?'Қайтару':'Орындалды'}</button><button data-delete="${i}">Өшіру</button></div></div>`;
   list.appendChild(el);
@@ -238,7 +243,7 @@ function drawTasks(ts,save=true){
   const b=e.target.closest('button');if(!b)return;
   const i=Number(b.dataset.map??b.dataset.done??b.dataset.delete);
   if(!Number.isInteger(i)||!currentTasks[i])return;
-  if(b.dataset.map!==undefined){map.setView([currentTasks[i].lat,currentTasks[i].lng],17);taskLayers[i]?.openPopup();}
+  if(b.dataset.map!==undefined){map.setView([currentTasks[i].lat,currentTasks[i].lng],17);taskLayers[i]?.openPopup();if(!taskLayers[i])alert('Бұл тапсырма орындалған. Қайтару батырмасын бассаңыз, картада қайта пайда болады.');}
   else if(b.dataset.done!==undefined){const key=taskKey(currentTasks[i]);completedTasks.has(key)?completedTasks.delete(key):completedTasks.add(key);drawTasks(currentTasks);}
   else if(b.dataset.delete!==undefined){const next=currentTasks.filter((_,x)=>x!==i);completedTasks.delete(taskKey(currentTasks[i]));drawTasks(next);}
  };
@@ -248,7 +253,7 @@ function drawTasks(ts,save=true){
  if(summary)summary.innerHTML=`<div><small>Барлығы</small><br><strong id="mappedCount">${ts.length} ТАПСЫРМА</strong></div><div><small>Орындалды <b>${doneCount}</b> &nbsp; Қалды <b id="remaining">${ts.length-doneCount}</b></small></div>`;
  if(save)saveTaskState();
 }
-document.getElementById('taskInput').value=INITIAL;
+document.getElementById('taskInput').value=''; // Әр қолданушы өз тапсырмасын өзі енгізеді
 document.getElementById('plot').onclick=()=>{
  const raw=document.getElementById('taskInput').value,ts=parseTasks(raw);
  completedTasks=new Set([...completedTasks].filter(k=>ts.some(t=>taskKey(t)===k)));
